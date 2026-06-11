@@ -67,7 +67,7 @@ def update_attitude_flight_control(mavlink_conn, system_boot_ms):
     )
 
 # --------------------------------------------------------------------------------------
-# POSITION / VELOCITY CONTROLS
+# POSITION CONTROLS
 # --------------------------------------------------------------------------------------
 VELOCITY_POSITION_MASK = (
         mavutil.mavlink.POSITION_TARGET_TYPEMASK_X_IGNORE |
@@ -78,13 +78,11 @@ VELOCITY_POSITION_MASK = (
         mavutil.mavlink.POSITION_TARGET_TYPEMASK_AY_IGNORE |
         mavutil.mavlink.POSITION_TARGET_TYPEMASK_AZ_IGNORE |
 
-        mavutil.mavlink.POSITION_TARGET_TYPEMASK_YAW_IGNORE
+        mavutil.mavlink.POSITION_TARGET_TYPEMASK_YAW_IGNORE |
+        mavutil.mavlink.POSITION_TARGET_TYPEMASK_YAW_RATE_IGNORE
 )
 
-def clamp(value, min_value, max_value):
-    return max(min_value, min(max_value, value))
-
-def update_velocity_flight_control(mavlink_conn, system_boot_ms, vx, vy, vz, yaw_rate):
+def update_position_flight_control(mavlink_conn, system_boot_ms):
     now_ms = int(time.time() * 1000)
 
     """
@@ -113,111 +111,35 @@ def update_velocity_flight_control(mavlink_conn, system_boot_ms, vx, vy, vz, yaw
         now_ms - system_boot_ms,
         mavlink_conn.target_system,
         mavlink_conn.target_component,
-        mavutil.mavlink.MAV_FRAME_BODY_NED,
+        mavutil.mavlink.MAV_FRAME_LOCAL_NED,
         VELOCITY_POSITION_MASK,
         0.0, 0, 0.0,    # ignored position NED
-        vx, vy, vz,
+        2.0, 0.0, 0.0,  # Vel - 2 m/s forward
         0.0, 0, 0.0,    # ignored acceleration
         0,              # ignored yaw
-        yaw_rate
+        0.0             # ignored yaw rate
     )
 
 # --------------------------------------------------------------------------------------
 # Control Loop
 # --------------------------------------------------------------------------------------
 
-CONTROL_HZ = 50
-
-MAX_FORWARD_SPEED = 2.0
-SEARCH_FORWARD_SPEED = 0.25
-SEARCH_YAW_RATE = 0.35
-MAX_LATERAL_SPEED = 1.0
-MAX_VERTICAL_SPEED = 0.7
-MAX_YAW_RATE = 0.9
-
-GATE_DETECTION_TIMEOUT_S = 0.35
-LATERAL_GAIN = 0.9
-VERTICAL_GAIN = 0.45
-YAW_GAIN = 0.7
+CONTROL_HZ = 250
 
 class Controller:
     def __init__(self, sim_conn, data, system_boot_ms):
         self.sim_conn = sim_conn
         self.data = data
         self.system_boot_ms = system_boot_ms
-        self.last_debug_print = 0.0
 
     def update(self):
-        command = self.compute_gate_follow_command()
-        update_velocity_flight_control(
-            self.sim_conn,
-            self.system_boot_ms,
-            command["vx"],
-            command["vy"],
-            command["vz"],
-            command["yaw_rate"],
-        )
+        # send automated targets to sim flight controller
+        #update_attitude_flight_control(self.sim_conn, self.system_boot_ms)
+        # alternatively one of
+        # update_position_flight_control(self.sim_conn, self.system_boot_ms)
+        update_motor_control(self.sim_conn, self.system_boot_ms)
 
         time.sleep(1.0 / CONTROL_HZ)
-
-    def compute_gate_follow_command(self):
-        detection = self.data.get("gate_detection", {})
-        now = time.time()
-        visible = (
-            detection.get("visible", False)
-            and now - detection.get("updated_at", 0.0) <= GATE_DETECTION_TIMEOUT_S
-        )
-
-        if not visible:
-            self._debug_status("searching", None)
-            return {
-                "vx": SEARCH_FORWARD_SPEED,
-                "vy": 0.0,
-                "vz": 0.0,
-                "yaw_rate": SEARCH_YAW_RATE,
-            }
-
-        error_x, error_y = detection.get("center_error", (0.0, 0.0))
-        bbox = detection.get("bbox", (0, 0, 0, 0))
-        frame = self.data.get("latest_frame", {})
-        frame_shape = frame.get("shape", (360, 640, 3))
-        frame_area = max(1, frame_shape[0] * frame_shape[1])
-        bbox_area_ratio = (bbox[2] * bbox[3]) / float(frame_area)
-
-        forward_speed = clamp(MAX_FORWARD_SPEED * (1.0 - 0.45 * abs(error_x)), 0.6, MAX_FORWARD_SPEED)
-        if bbox_area_ratio > 0.45:
-            forward_speed = 1.0
-
-        # BODY_NED: +Y is right, +Z is down. Positive image x error means the
-        # gate is right of center; positive image y error means it is lower.
-        lateral_speed = clamp(error_x * LATERAL_GAIN, -MAX_LATERAL_SPEED, MAX_LATERAL_SPEED)
-        vertical_speed = clamp(error_y * VERTICAL_GAIN, -MAX_VERTICAL_SPEED, MAX_VERTICAL_SPEED)
-        yaw_rate = clamp(error_x * YAW_GAIN, -MAX_YAW_RATE, MAX_YAW_RATE)
-
-        command = {
-            "vx": forward_speed,
-            "vy": lateral_speed,
-            "vz": vertical_speed,
-            "yaw_rate": yaw_rate,
-        }
-        self._debug_status("tracking", command)
-        return command
-
-    def _debug_status(self, mode, command):
-        now = time.time()
-        if now - self.last_debug_print < 1.0:
-            return
-        self.last_debug_print = now
-        race_status = self.data.get("race_status", {})
-        gate_index = race_status.get("active_gate_index", "?")
-        if command is None:
-            print(f"Control: {mode}, active_gate={gate_index}", flush=True)
-        else:
-            print(
-                "Control: %s, active_gate=%s, vx=%.2f vy=%.2f vz=%.2f yaw_rate=%.2f"
-                % (mode, gate_index, command["vx"], command["vy"], command["vz"], command["yaw_rate"]),
-                flush=True,
-            )
 
     # -------------------------------
     # Arm the drone

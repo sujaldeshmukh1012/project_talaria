@@ -26,11 +26,9 @@ vision_rx = components['vision_rx']
 print("Arming drone...", flush=True)
 controller.arm()
 print("Starting control loop...", flush=True)
-try:
-    while True:
-        controller.update()
-except KeyboardInterrupt:
-    print("Stopping client...", flush=True)
+is_running = True
+while is_running:
+    controller.update()
 
 # exit
 ts_loop.get_thread_for_join().join(timeout=1.0)

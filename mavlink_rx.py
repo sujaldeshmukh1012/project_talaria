@@ -118,21 +118,10 @@ class MAVLinkRX:
 
     def on_heartbeat(self, msg):
         armed = msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
-        self.data["heartbeat"] = {
-            "armed": bool(armed),
-            "base_mode": msg.base_mode,
-            "system_status": msg.system_status,
-            "updated_at": time.time(),
-        }
 
     def on_timesync(self, msg):
         request_time = msg.ts1
         response_time = msg.tc1
-        self.data["timesync"] = {
-            "request_time": request_time,
-            "response_time": response_time,
-            "updated_at": time.time(),
-        }
 
     def on_attitude(self, msg):
         roll = msg.roll
@@ -142,16 +131,6 @@ class MAVLinkRX:
         pitch_speed = msg.pitchspeed
         yaw_speed = msg.yawspeed
         time_boot_ms = msg.time_boot_ms
-        self.data["attitude"] = {
-            "roll": roll,
-            "pitch": pitch,
-            "yaw": yaw,
-            "roll_speed": roll_speed,
-            "pitch_speed": pitch_speed,
-            "yaw_speed": yaw_speed,
-            "time_boot_ms": time_boot_ms,
-            "updated_at": time.time(),
-        }
 
     def on_local_position_ned(self, msg):
         pos_x = msg.x
@@ -161,16 +140,6 @@ class MAVLinkRX:
         vel_y = msg.vy
         vel_z = msg.vz
         time_boot_ms = msg.time_boot_ms
-        self.data["local_position_ned"] = {
-            "x": pos_x,
-            "y": pos_y,
-            "z": pos_z,
-            "vx": vel_x,
-            "vy": vel_y,
-            "vz": vel_z,
-            "time_boot_ms": time_boot_ms,
-            "updated_at": time.time(),
-        }
 
     def on_odometry(self, msg):
         pos_x, pos_y, pos_z = msg.x, msg.y, msg.z
@@ -181,39 +150,11 @@ class MAVLinkRX:
         yaw_speed = msg.yawspeed
         time_boot_us = msg.time_usec
         reset_count = msg.reset_counter
-        self.data["odometry"] = {
-            "x": pos_x,
-            "y": pos_y,
-            "z": pos_z,
-            "qx": qx,
-            "qy": qy,
-            "qz": qz,
-            "qw": qw,
-            "vx": vel_x,
-            "vy": vel_y,
-            "vz": vel_z,
-            "roll_speed": roll_speed,
-            "pitch_speed": pitch_speed,
-            "yaw_speed": yaw_speed,
-            "time_boot_us": time_boot_us,
-            "reset_count": reset_count,
-            "updated_at": time.time(),
-        }
 
     def on_highres_imu(self, msg):
         acceleration_x, acceleration_y, acceleration_z = msg.xacc, msg.yacc, msg.zacc
         gyro_x, gyro_y, gyro_z = msg.xgyro, msg.ygyro, msg.zgyro
         time_boot_us = msg.time_usec
-        self.data["imu"] = {
-            "acceleration_x": acceleration_x,
-            "acceleration_y": acceleration_y,
-            "acceleration_z": acceleration_z,
-            "gyro_x": gyro_x,
-            "gyro_y": gyro_y,
-            "gyro_z": gyro_z,
-            "time_boot_us": time_boot_us,
-            "updated_at": time.time(),
-        }
 
     def on_encapsulated_data(self, msg):
         if msg:
@@ -235,14 +176,6 @@ class MAVLinkRX:
         # last_gate_race_time - race time in seconds when last gate was passed
         data_type, sim_boot_time_ms, race_start_boot_time_ms, race_finish_time_ns, active_gate_index, last_gate_race_time = struct.unpack_from(
             "<BQqqIq", raw_payload)
-        self.data["race_status"] = {
-            "sim_boot_time_ms": sim_boot_time_ms,
-            "race_start_boot_time_ms": race_start_boot_time_ms,
-            "race_finish_time_ns": race_finish_time_ns,
-            "active_gate_index": active_gate_index,
-            "last_gate_race_time": last_gate_race_time,
-            "updated_at": time.time(),
-        }
 
     def on_track_data_packet(self, msg):
         raw_payload = bytes(msg.data)
@@ -267,7 +200,6 @@ class MAVLinkRX:
         #   num_gates - track gate count
         num_gates, = struct.unpack_from("<H", payload)
         payload = payload[2:]
-        gates = []
         for i in range(num_gates):
             # Gate Info
             #   gate_id - range is 0 - num_gates
@@ -278,18 +210,6 @@ class MAVLinkRX:
             gate_id, position_ned_x, position_ned_y, position_ned_z, orientation_ned_w, orientation_ned_x, orientation_ned_y, orientation_ned_z, width, height = struct.unpack_from(
                 "<Hfffffffff", payload)
             payload = payload[38:]
-            gates.append({
-                "gate_id": gate_id,
-                "position_ned": (position_ned_x, position_ned_y, position_ned_z),
-                "orientation_ned": (orientation_ned_w, orientation_ned_x, orientation_ned_y, orientation_ned_z),
-                "width": width,
-                "height": height,
-            })
-        self.data["track"] = {
-            "num_gates": num_gates,
-            "gates": gates,
-            "updated_at": time.time(),
-        }
 
     def on_actuator_output_status(self, msg):
         time_boot_us = msg.time_usec
@@ -297,11 +217,6 @@ class MAVLinkRX:
         motor_front_right = msg.actuator[1]
         motor_back_left = msg.actuator[2]
         motor_back_right = msg.actuator[3]
-        self.data["actuator_output"] = {
-            "time_boot_us": time_boot_us,
-            "motors": (motor_front_left, motor_front_right, motor_back_left, motor_back_right),
-            "updated_at": time.time(),
-        }
 
     def on_collision(self, msg):
         # Collision IDs
@@ -311,9 +226,3 @@ class MAVLinkRX:
 
         threat_level = msg.threat_level # 1-2 with 2 being higher impact collision
         impact = msg.horizontal_minimum_delta # this is not a delta - it is the impulse magnitude in kg m/s
-        self.data["collision"] = {
-            "collision_id": collision_id,
-            "threat_level": threat_level,
-            "impact": impact,
-            "updated_at": time.time(),
-        }
