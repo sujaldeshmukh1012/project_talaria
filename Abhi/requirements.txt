@@ -1,0 +1,18 @@
+# Comms
+pymavlink
+
+# Vision
+#cv2
+opencv-python
+numpy
+
+# Debug
+matplotlib
+keyboard
+
+# Perception — RF-DETR (Roboflow). Heavy (pulls in torch); only needed once you
+# train/run the RF-DETR gate model. The pilot runs without these using the
+# classical CV fallback detector (AIGP_DETECTOR=cv).
+#   pip install rfdetr supervision
+rfdetr
+supervision
